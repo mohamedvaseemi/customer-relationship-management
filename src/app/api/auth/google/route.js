@@ -1,64 +1,55 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { pool } from '@/lib/db';
-import jwt from 'jsonwebtoken';
+import { cookies } from 'next/headers';
+import { env } from '@/lib/env';
 
-export async function POST(req) {
-    try {
-        const body = await req.json();
-        const { email, firstName, lastName, picture } = body;
+function getDynamicOrigin(request) {
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  const host = forwardedHost || request.headers.get('host');
+  
+  if (host) {
+    const proto =
+      request.headers.get('x-forwarded-proto') ||
+      (host.includes('localhost') || host.includes('127.0.0.1') ? 'http' : 'https');
+    return `${proto}://${host}`;
+  }
 
-        if (!email) {
-            return NextResponse.json({ error: 'Email is required from Google' }, { status: 400 });
-        }
+  return request.nextUrl.origin;
+}
 
-        const normalizedEmail = email.toLowerCase().trim();
-        const fullName = `${firstName || ''} ${lastName || ''}`.trim() || 'Google User';
+export async function GET(request) {
+  const origin = getDynamicOrigin(request);
 
-        // Check if user exists
-        let userResult = await pool.query(
-            'SELECT id, name, email, role, is_google_login FROM users WHERE LOWER(TRIM(email)) = $1',
-            [normalizedEmail]
-        );
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    return NextResponse.redirect(
+      new URL('/login?error=Google+sign-in+is+not+configured+yet', origin)
+    );
+  }
 
-        let user = userResult.rows[0];
-        let isNewUser = false;
+  const state = crypto.randomBytes(24).toString('hex');
+  const cookieStore = await cookies();
+  
+  cookieStore.set('google_oauth_state', state, {
+    httpOnly: true,
+    secure: origin.startsWith('https://'),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 10,
+  });
 
-        if (!user) {
-            // New Google User -> Set is_google_login = TRUE
-            const insertResult = await pool.query(
-                `INSERT INTO users (name, email, role, is_google_login, password) 
-                 VALUES ($1, $2, 'user', TRUE, NULL) 
-                 RETURNING id, name, email, role, is_google_login`,
-                [fullName, normalizedEmail]
-            );
-            user = insertResult.rows[0];
-            isNewUser = true;
-        } else {
-            // Existing user -> Ensure is_google_login is updated to TRUE
-            if (!user.is_google_login) {
-                await pool.query(
-                    'UPDATE users SET is_google_login = TRUE WHERE id = $1',
-                    [user.id]
-                );
-                user.is_google_login = true;
-            }
-        }
+  const redirectUri = `${origin}/api/auth/callback/google`;
 
-        const token = jwt.sign(
-            { id: user.id, email: user.email, role: user.role },
-            process.env.JWT_SECRET || 'kibon-crm-secret-key',
-            { expiresIn: '7d' }
-        );
+  const params = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    access_type: 'offline',
+    prompt: 'select_account',
+    state,
+  });
 
-        return NextResponse.json({
-            message: 'Google login successful',
-            isNewUser,
-            token,
-            user: { id: user.id, name: user.name, email: user.email, role: user.role }
-        }, { status: 200 });
-
-    } catch (error) {
-        console.error('Google Auth Route Error:', error);
-        return NextResponse.json({ error: 'Failed to authenticate with Google' }, { status: 500 });
-    }
+  return NextResponse.redirect(
+    `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
+  );
 }

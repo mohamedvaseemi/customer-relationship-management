@@ -1,26 +1,34 @@
+import { prisma } from '@/db/prisma';
+import { clearSessionCookie, getSession } from '@/server/auth/session';
+import { ok } from '@/server/http/apiResponse';
 import { NextResponse } from 'next/server';
-import { pool } from '@/lib/db';
-import { verifyAuth } from '@/lib/auth';
 
-export async function GET(req) {
-    try {
-        const decoded = verifyAuth(req);
-        if (!decoded) {
-            return NextResponse.json({ error: 'Access denied. Invalid or missing token.' }, { status: 401 });
-        }
+export async function GET() {
+  const session = await getSession();
 
-        const users = await pool.query(
-            'SELECT id, name, email, role, avatar, created_at FROM users WHERE id = $1',
-            [decoded.id]
-        );
+  if (!session?.userId || !session?.orgId) {
+    await clearSessionCookie();
+    return NextResponse.json({ error: { message: 'Unauthorized' } }, { status: 401 });
+  }
 
-        if (users.rows.length === 0) {
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
-        }
+  const membership = await prisma.orgMember.findFirst({
+    where: { userId: session.userId, orgId: session.orgId },
+    select: {
+      role: true,
+      user: { select: { id: true, fullName: true, email: true, avatarUrl: true, isActive: true } },
+      organization: { select: { id: true, name: true, slug: true, plan: true, settings: true } },
+    },
+  });
 
-        return NextResponse.json({ user: users.rows[0] });
-    } catch (error) {
-        console.error('Get user error:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
-    }
+  // DB-la user or org delete aayirundha stale cookie clear pannidum
+  if (!membership || !membership.user?.isActive) {
+    await clearSessionCookie();
+    return NextResponse.json({ error: { message: 'Session expired' } }, { status: 401 });
+  }
+
+  return ok({
+    user: membership.user,
+    organization: membership.organization,
+    role: membership.role,
+  });
 }

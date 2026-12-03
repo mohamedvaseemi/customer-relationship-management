@@ -1,0 +1,19 @@
+// Workflow, AutomationTemplate, CustomField, Notification, AuditLog
+
+model AuditLog {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId      String     @map("org_id") @db.Uuid
+  actorId    String?    @map("actor_id") @db.Uuid
+  action     String     @db.VarChar(50)
+  entityType EntityType @map("entity_type")
+  entityId   String     @map("entity_id") @db.Uuid
+  oldData    Json?      @map("old_data") @db.JsonB
+  newData    Json?      @map("new_data") @db.JsonB
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  actor        User?        @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt(sort: Desc)], map: "idx_audit_logs_org_time")
+  @@map("audit_logs")
+}

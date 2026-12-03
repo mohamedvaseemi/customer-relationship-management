@@ -15,6 +15,9 @@
 
 # next.js
 /.next/
+/.agents/
+/.claude/
+/.windsurf/
 /out/
 
 # production
@@ -39,3 +42,30 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+src/generated/prisma
+
+# Prisma generated artifacts & WASM runtimes
+/src/generated/
+/prisma/generated/
+prisma/*.db
+prisma/*.db-journal
+
+# Agent / AI local workspace runs
+/.agents/
+
+# IDE & Editor caches
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local database dumps & seeds
+*.sql
+!schema.sql
+!prisma/migrations/**/*.sql
+*.dump
+
+# OS & Temp archives
+*.tar.gz
+*.zip
+.turbo/

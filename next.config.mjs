@@ -10,6 +10,7 @@ const nextConfig = {
     optimizeCss: true,
     optimizePackageImports: ['react-icons', 'lucide-react', 'recharts', 'framer-motion'],
   },
+  serverExternalPackages: ['argon2'],
 };
 
 export default nextConfig;

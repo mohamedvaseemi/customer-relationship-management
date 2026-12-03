@@ -1,0 +1,22 @@
+model PaymentTransaction {
+  id            String   @id @default(cuid())
+  txnid         String   @unique
+  orgId         String
+  userId        String
+  planSlug      String
+  planName      String
+  amount        Decimal  @db.Decimal(10, 2)
+  currency      String   @default("INR")
+  provider      String   @default("payu")
+  status        String   @default("PENDING") // PENDING | SUCCESS | FAILED | TAMPERED
+  mihpayid      String?
+  paymentMode   String?
+  bankRefNum    String?
+  errorMessage  String?
+  rawResponse   Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([orgId, createdAt])
+  @@index([status])
+}

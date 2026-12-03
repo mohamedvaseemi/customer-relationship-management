@@ -1,331 +1,203 @@
+CREATE TYPE org_role AS ENUM ('OWNER', 'ADMIN', 'MANAGER', 'SALES_REP');
+CREATE TYPE invite_status AS ENUM ('PENDING', 'ACCEPTED', 'EXPIRED', 'REVOKED');
+CREATE TYPE lifecycle_stage AS ENUM ('LEAD', 'QUALIFIED', 'CUSTOMER', 'CHURNED');
+CREATE TYPE deal_status AS ENUM ('OPEN', 'WON', 'LOST');
+CREATE TYPE activity_type AS ENUM ('CALL', 'EMAIL', 'MEETING', 'TASK', 'WHATSAPP');
+CREATE TYPE entity_type AS ENUM ('CONTACT', 'COMPANY', 'DEAL');
+
+-- MULTI TENANCY & TEAM 
+
+CREATE TABLE organizations (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(150) NOT NULL,
+    slug        VARCHAR(100) NOT NULL UNIQUE,
+    plan        VARCHAR(30)  NOT NULL DEFAULT 'FREE',
+    settings    JSONB        NOT NULL DEFAULT '{"currency": "INR", "timezone": "Asia/Kolkata"}'::jsonb,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE users (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    full_name     VARCHAR(120) NOT NULL,
+    email         VARCHAR(255) NOT NULL UNIQUE,
+    password_hash TEXT         NOT NULL,
+    is_active     BOOLEAN      NOT NULL DEFAULT TRUE,
+    last_login_at TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE org_members (
+    id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id    UUID        NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id   UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role      org_role    NOT NULL DEFAULT 'SALES_REP',
+    joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (org_id, user_id)
+);
+
+CREATE TABLE invitations (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id     UUID          NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    email      VARCHAR(255)  NOT NULL,
+    role       org_role      NOT NULL DEFAULT 'SALES_REP',
+    token      VARCHAR(255)  NOT NULL UNIQUE,
+    invited_by UUID          REFERENCES users(id) ON DELETE SET NULL,
+    status     invite_status NOT NULL DEFAULT 'PENDING',
+    expires_at TIMESTAMPTZ   NOT NULL,
+    created_at TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+
 -- ==========================================
--- PostgreSQL Database Schema for CRM Application
+-- 3. CORE CRM (COMPANIES & CONTACTS)
 -- ==========================================
-
--- 1. Users Table
-CREATE TABLE IF NOT EXISTS users (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password VARCHAR(255) NOT NULL,
-    role VARCHAR(50) DEFAULT 'user',
-    avatar VARCHAR(500),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE companies (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id      UUID         NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name        VARCHAR(150) NOT NULL,
+    website     VARCHAR(255),
+    industry    VARCHAR(100),
+    size        VARCHAR(50),
+    address     JSONB        NOT NULL DEFAULT '{}'::jsonb,
+    owner_id    UUID         REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    deleted_at  TIMESTAMPTZ
 );
 
--- 2. CRM Settings Table
-CREATE TABLE IF NOT EXISTS crm_settings (
-    id SERIAL PRIMARY KEY,
-    company_name VARCHAR(255) NOT NULL DEFAULT 'My Company',
-    industry VARCHAR(100),
-    website VARCHAR(255),
-    employee_count INT,
-    backend_connected SMALLINT DEFAULT 0,
-    db_host VARCHAR(255),
-    db_port VARCHAR(50),
-    db_user VARCHAR(255),
-    db_password VARCHAR(255),
-    db_name VARCHAR(255),
-    backend_url VARCHAR(255),
-    api_key VARCHAR(255),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE contacts (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id          UUID            NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    company_id      UUID            REFERENCES companies(id) ON DELETE SET NULL,
+    first_name      VARCHAR(100)    NOT NULL,
+    last_name       VARCHAR(100),
+    email           VARCHAR(255),
+    phone           VARCHAR(30),
+    lead_source     VARCHAR(50)     DEFAULT 'MANUAL',
+    lifecycle_stage lifecycle_stage NOT NULL DEFAULT 'LEAD',
+    assigned_to     UUID            REFERENCES users(id) ON DELETE SET NULL,
+    tags            TEXT[]          NOT NULL DEFAULT '{}',
+    custom_fields   JSONB           NOT NULL DEFAULT '{}'::jsonb,
+    created_at      TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    deleted_at      TIMESTAMPTZ
 );
 
--- 3. API Keys Table
-CREATE TABLE IF NOT EXISTS api_keys (
-    id SERIAL PRIMARY KEY,
-    user_id INT REFERENCES users(id) ON DELETE CASCADE,
-    name VARCHAR(255) NOT NULL,
-    key_hash VARCHAR(255) NOT NULL,
-    key_prefix VARCHAR(50) NOT NULL,
-    scopes JSONB DEFAULT '["read"]',
-    last_used TIMESTAMP,
-    expires_at TIMESTAMP,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+-- ==========================================
+-- 4. SALES PIPELINE & DEALS
+-- ==========================================
+CREATE TABLE pipelines (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id     UUID         NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name       VARCHAR(120) NOT NULL,
+    is_default BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- 4. Notifications Table
-CREATE TABLE IF NOT EXISTS notifications (
-    id SERIAL PRIMARY KEY,
-    user_id INT REFERENCES users(id) ON DELETE CASCADE,
-    title VARCHAR(255) NOT NULL,
-    message TEXT,
-    type VARCHAR(50) DEFAULT 'info',
-    is_read SMALLINT DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE pipeline_stages (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id          UUID         NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    pipeline_id     UUID         NOT NULL REFERENCES pipelines(id) ON DELETE CASCADE,
+    name            VARCHAR(100) NOT NULL,
+    position        INT          NOT NULL,
+    win_probability INT          NOT NULL DEFAULT 0 CHECK (win_probability BETWEEN 0 AND 100),
+    UNIQUE (pipeline_id, position)
 );
 
--- 5. Contacts Table
-CREATE TABLE IF NOT EXISTS contacts (
-    id SERIAL PRIMARY KEY,
-    first_name VARCHAR(100) NOT NULL,
-    last_name VARCHAR(100),
-    email VARCHAR(255),
-    phone VARCHAR(50),
-    company VARCHAR(255),
-    position VARCHAR(100),
-    address VARCHAR(255),
-    city VARCHAR(100),
-    state VARCHAR(100),
-    country VARCHAR(100),
-    postal_code VARCHAR(20),
-    source VARCHAR(100),
-    status VARCHAR(50) DEFAULT 'active',
-    assigned_to INT REFERENCES users(id) ON DELETE SET NULL,
-    notes TEXT,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- 6. Leads Table
-CREATE TABLE IF NOT EXISTS leads (
-    id SERIAL PRIMARY KEY,
-    contact_id INT REFERENCES contacts(id) ON DELETE CASCADE,
-    title VARCHAR(255) NOT NULL,
-    value NUMERIC(15, 2) DEFAULT 0.00,
-    currency VARCHAR(10) DEFAULT 'USD',
-    status VARCHAR(50) DEFAULT 'new',
-    priority VARCHAR(50) DEFAULT 'medium',
-    source VARCHAR(100),
+CREATE TABLE deals (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id              UUID           NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    title               VARCHAR(200)   NOT NULL,
+    contact_id          UUID           REFERENCES contacts(id) ON DELETE SET NULL,
+    company_id          UUID           REFERENCES companies(id) ON DELETE SET NULL,
+    pipeline_id         UUID           NOT NULL REFERENCES pipelines(id) ON DELETE RESTRICT,
+    stage_id            UUID           NOT NULL REFERENCES pipeline_stages(id) ON DELETE RESTRICT,
+    amount              NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (amount >= 0),
+    currency            CHAR(3)        NOT NULL DEFAULT 'INR',
+    status              deal_status    NOT NULL DEFAULT 'OPEN',
+    lost_reason         TEXT,
     expected_close_date DATE,
-    probability INT DEFAULT 50,
-    assigned_to INT REFERENCES users(id) ON DELETE SET NULL,
-    notes TEXT,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    assigned_to         UUID           REFERENCES users(id) ON DELETE SET NULL,
+    created_at          TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    deleted_at          TIMESTAMPTZ
 );
 
--- 7. Lead Activity Logs Table
-CREATE TABLE IF NOT EXISTS lead_activity_logs (
-    id SERIAL PRIMARY KEY,
-    lead_id INT REFERENCES leads(id) ON DELETE CASCADE,
-    user_id INT REFERENCES users(id) ON DELETE SET NULL,
-    action VARCHAR(255) NOT NULL,
-    old_value TEXT,
-    new_value TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+
+-- ==========================================
+-- 5. ACTIVITIES & NOTES
+-- ==========================================
+CREATE TABLE activities (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id       UUID          NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    type         activity_type NOT NULL,
+    subject      VARCHAR(200)  NOT NULL,
+    description  TEXT,
+    contact_id   UUID          REFERENCES contacts(id) ON DELETE CASCADE,
+    deal_id      UUID          REFERENCES deals(id) ON DELETE SET NULL,
+    assigned_to  UUID          REFERENCES users(id) ON DELETE SET NULL,
+    due_at       TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
--- 8. Deals Table
-CREATE TABLE IF NOT EXISTS deals (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    amount NUMERIC(15, 2) DEFAULT 0.00,
-    currency VARCHAR(10) DEFAULT 'USD',
-    stage VARCHAR(100) DEFAULT 'prospecting',
-    probability INT DEFAULT 50,
-    expected_close_date DATE,
-    contact_id INT REFERENCES contacts(id) ON DELETE SET NULL,
-    lead_id INT REFERENCES leads(id) ON DELETE SET NULL,
-    assigned_to INT REFERENCES users(id) ON DELETE SET NULL,
-    notes TEXT,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE notes (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id      UUID        NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    entity_type entity_type NOT NULL,
+    entity_id   UUID        NOT NULL,
+    body        TEXT        NOT NULL,
+    created_by  UUID        REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 9. Companies Table
-CREATE TABLE IF NOT EXISTS companies (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    industry VARCHAR(100),
-    website VARCHAR(255),
-    phone VARCHAR(50),
-    email VARCHAR(255),
-    address VARCHAR(255),
-    city VARCHAR(100),
-    state VARCHAR(100),
-    country VARCHAR(100),
-    postal_code VARCHAR(20),
-    employee_count INT,
-    annual_revenue NUMERIC(15, 2),
-    notes TEXT,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+
+-- ==========================================
+-- 6. WEBSITE API KEYS & AUDIT LOGS
+-- ==========================================
+CREATE TABLE api_keys (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id       UUID         NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name         VARCHAR(100) NOT NULL,
+    key_hash     TEXT         NOT NULL UNIQUE,
+    scopes       TEXT[]       NOT NULL DEFAULT '{leads:write}',
+    last_used_at TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- 10. Tickets Table
-CREATE TABLE IF NOT EXISTS tickets (
-    id SERIAL PRIMARY KEY,
-    subject VARCHAR(255) NOT NULL,
-    description TEXT,
-    priority VARCHAR(50) DEFAULT 'medium',
-    status VARCHAR(50) DEFAULT 'open',
-    contact_id INT REFERENCES contacts(id) ON DELETE SET NULL,
-    assigned_to INT REFERENCES users(id) ON DELETE SET NULL,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE audit_logs (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id      UUID        NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    actor_id    UUID        REFERENCES users(id) ON DELETE SET NULL,
+    action      VARCHAR(50) NOT NULL,
+    entity_type entity_type NOT NULL,
+    entity_id   UUID        NOT NULL,
+    old_data    JSONB,
+    new_data    JSONB,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 11. Activities Table
-CREATE TABLE IF NOT EXISTS activities (
-    id SERIAL PRIMARY KEY,
-    type VARCHAR(50) NOT NULL,
-    subject VARCHAR(255) NOT NULL,
-    description TEXT,
-    contact_id INT REFERENCES contacts(id) ON DELETE SET NULL,
-    lead_id INT REFERENCES leads(id) ON DELETE SET NULL,
-    assigned_to INT REFERENCES users(id) ON DELETE SET NULL,
-    status VARCHAR(50) DEFAULT 'pending',
-    priority VARCHAR(50) DEFAULT 'medium',
-    due_date TIMESTAMP WITH TIME ZONE,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
 
--- 12. Workflow Rules Table
-CREATE TABLE IF NOT EXISTS workflow_rules (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    module VARCHAR(100) NOT NULL,
-    trigger_event VARCHAR(100) NOT NULL,
-    conditions JSONB,
-    actions JSONB,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
+-- ==========================================
+-- 7. PRODUCTION INDEXES
+-- ==========================================
+-- Prevent duplicate active contact emails within the same organization
+CREATE UNIQUE INDEX idx_contacts_org_email_active
+    ON contacts (org_id, email)
+    WHERE deleted_at IS NULL AND email IS NOT NULL;
 
--- 13. Documents Table
-CREATE TABLE IF NOT EXISTS documents (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    size INT,
-    type VARCHAR(100),
-    file_url VARCHAR(500),
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
+-- Fast tenant-scoped lookups
+CREATE INDEX idx_contacts_org_assigned ON contacts (org_id, assigned_to) WHERE deleted_at IS NULL;
+CREATE INDEX idx_deals_org_stage       ON deals (org_id, stage_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_deals_org_assigned    ON deals (org_id, assigned_to) WHERE deleted_at IS NULL;
+CREATE INDEX idx_activities_org_due    ON activities (org_id, assigned_to, due_at) WHERE completed_at IS NULL;
+CREATE INDEX idx_notes_entity          ON notes (org_id, entity_type, entity_id);
+CREATE INDEX idx_audit_logs_org_time   ON audit_logs (org_id, created_at DESC);
 
--- 14. Custom Fields Table
-CREATE TABLE IF NOT EXISTS custom_fields (
-    id SERIAL PRIMARY KEY,
-    module_name VARCHAR(100) NOT NULL,
-    field_label VARCHAR(255) NOT NULL,
-    field_name VARCHAR(255) NOT NULL,
-    data_type VARCHAR(50) NOT NULL,
-    options JSONB DEFAULT NULL,
-    is_mandatory BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uniq_module_field_name UNIQUE (module_name, field_name)
-);
-
--- 15. Chat Channels Table
-CREATE TABLE IF NOT EXISTS chat_channels (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    type VARCHAR(50) DEFAULT 'public',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- 16. Channel Members Table
-CREATE TABLE IF NOT EXISTS channel_members (
-    id SERIAL PRIMARY KEY,
-    channel_id INT REFERENCES chat_channels(id) ON DELETE CASCADE,
-    user_id INT REFERENCES users(id) ON DELETE CASCADE,
-    joined_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uniq_channel_user UNIQUE (channel_id, user_id)
-);
-
--- 17. Chat Messages Table
-CREATE TABLE IF NOT EXISTS chat_messages (
-    id SERIAL PRIMARY KEY,
-    channel_id INT REFERENCES chat_channels(id) ON DELETE CASCADE,
-    sender_id INT REFERENCES users(id) ON DELETE SET NULL,
-    content TEXT NOT NULL,
-    is_bot BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- 18. Automation Templates Table
-CREATE TABLE IF NOT EXISTS automation_templates (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    description TEXT,
-    module VARCHAR(100) DEFAULT 'leads',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- 19. Automation Tasks Table
-CREATE TABLE IF NOT EXISTS automation_tasks (
-    id SERIAL PRIMARY KEY,
-    template_id INT REFERENCES automation_templates(id) ON DELETE CASCADE,
-    title VARCHAR(255) NOT NULL,
-    type VARCHAR(50) NOT NULL,
-    delay_days INT DEFAULT 0,
-    step_order INT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- Indexes for performance optimization
-CREATE INDEX IF NOT EXISTS idx_contacts_email ON contacts(email);
-CREATE INDEX IF NOT EXISTS idx_contacts_assigned_to ON contacts(assigned_to);
-CREATE INDEX IF NOT EXISTS idx_leads_contact_id ON leads(contact_id);
-CREATE INDEX IF NOT EXISTS idx_leads_assigned_to ON leads(assigned_to);
-CREATE INDEX IF NOT EXISTS idx_deals_contact_id ON deals(contact_id);
-CREATE INDEX IF NOT EXISTS idx_tickets_contact_id ON tickets(contact_id);
-CREATE INDEX IF NOT EXISTS idx_activities_lead_id ON activities(lead_id);
-CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
-
--- Link users to their respective companies for tenant isolation
-ALTER TABLE users ADD COLUMN IF NOT EXISTS company_id INT REFERENCES companies(id) ON DELETE SET NULL;
-
-CREATE INDEX IF NOT EXISTS idx_users_company_id ON users(company_id);
-
-CREATE TABLE IF NOT EXISTS campaigns (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    type VARCHAR(50) DEFAULT 'email',
-    status VARCHAR(50) DEFAULT 'draft',
-    budget DECIMAL(12,2) DEFAULT 0.00,
-    start_date DATE,
-    end_date DATE,
-    description TEXT,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS tickets (
-    id SERIAL PRIMARY KEY,
-    subject VARCHAR(255) NOT NULL,
-    description TEXT,
-    status VARCHAR(50) DEFAULT 'open',
-    priority VARCHAR(50) DEFAULT 'medium',
-    contact_id INT REFERENCES contacts(id) ON DELETE SET NULL,
-    assigned_to INT REFERENCES users(id) ON DELETE SET NULL,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS chat_channels (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    description TEXT,
-    is_private BOOLEAN DEFAULT FALSE,
-    created_by INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS chat_messages (
-    id SERIAL PRIMARY KEY,
-    channel_id INT REFERENCES chat_channels(id) ON DELETE CASCADE,
-    sender_id INT REFERENCES users(id) ON DELETE SET NULL,
-    receiver_id INT REFERENCES users(id) ON DELETE SET NULL,
-    message TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-ALTER TABLE users 
-ADD COLUMN plan_id VARCHAR(50) DEFAULT 'basic',
-ADD COLUMN plan_expires_at TIMESTAMP,
-ADD COLUMN account_status VARCHAR(20) DEFAULT 'active', -- 'active', 'grace_period', 'suspended'
-ADD COLUMN grace_period_ends_at TIMESTAMP;
+-- GIN indexes for searching inside JSONB custom_fields and TEXT[] tags
+CREATE INDEX idx_contacts_custom_fields ON contacts USING GIN (custom_fields);
+CREATE INDEX idx_contacts_tags          ON contacts USING GIN (tags);

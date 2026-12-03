@@ -1,0 +1,145 @@
+// Lead, Contact, Account, Deal, IntelligenceLog
+
+enum LifecycleStage {
+  LEAD
+  QUALIFIED
+  CUSTOMER
+  CHURNED
+
+  @@map("lifecycle_stage")
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+
+  @@map("deal_status")
+}
+
+model Company {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId      String    @map("org_id") @db.Uuid
+  businessId String?   @map("business_id") @db.Uuid
+  name       String    @db.VarChar(150)
+  website    String?   @db.VarChar(255)
+  industry   String?   @db.VarChar(100)
+  size       String?   @db.VarChar(50)
+  address    Json      @default("{}") @db.JsonB
+  ownerId    String?   @map("owner_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  business     Business?    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  owner        User?        @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  contacts     Contact[]
+  deals        Deal[]
+  tickets      Ticket[]
+
+  @@index([orgId, deletedAt])
+  @@index([orgId, businessId])
+  @@map("companies")
+}
+
+model Contact {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId          String         @map("org_id") @db.Uuid
+  businessId     String?        @map("business_id") @db.Uuid
+  companyId      String?        @map("company_id") @db.Uuid
+  firstName      String         @map("first_name") @db.VarChar(100)
+  lastName       String?        @map("last_name") @db.VarChar(100)
+  email          String?        @db.VarChar(255)
+  phone          String?        @db.VarChar(30)
+  leadSource     String?        @default("MANUAL") @map("lead_source") @db.VarChar(50)
+  lifecycleStage LifecycleStage @default(LEAD) @map("lifecycle_stage")
+  assignedTo     String?        @map("assigned_to") @db.Uuid
+  tags           String[]       @default([])
+  customFields   Json           @default("{}") @map("custom_fields") @db.JsonB
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  business     Business?    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  company      Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  assignee     User?        @relation("ContactAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  deals        Deal[]
+  activities   Activity[]
+  tickets      Ticket[]
+
+  @@index([orgId, lifecycleStage])
+  @@index([orgId, businessId])
+  @@index([customFields], type: Gin, map: "idx_contacts_custom_fields")
+  @@index([tags], type: Gin, map: "idx_contacts_tags")
+  @@map("contacts")
+}
+
+model Pipeline {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  businessId String?  @map("business_id") @db.Uuid
+  name       String   @db.VarChar(120)
+  isDefault  Boolean  @default(false) @map("is_default")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  business     Business?       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  stages       PipelineStage[]
+  deals        Deal[]
+
+  @@index([orgId])
+  @@index([orgId, businessId])
+  @@map("pipelines")
+}
+
+model PipelineStage {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId          String @map("org_id") @db.Uuid
+  pipelineId     String @map("pipeline_id") @db.Uuid
+  name           String @db.VarChar(100)
+  position       Int
+  winProbability Int    @default(0) @map("win_probability")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  pipeline     Pipeline     @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  deals        Deal[]
+
+  @@unique([pipelineId, position])
+  @@index([orgId, pipelineId])
+  @@map("pipeline_stages")
+}
+
+model Deal {
+  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId             String     @map("org_id") @db.Uuid
+  businessId        String?    @map("business_id") @db.Uuid
+  title             String     @db.VarChar(200)
+  contactId         String?    @map("contact_id") @db.Uuid
+  companyId         String?    @map("company_id") @db.Uuid
+  pipelineId        String     @map("pipeline_id") @db.Uuid
+  stageId           String     @map("stage_id") @db.Uuid
+  amount            Decimal    @default(0.00) @db.Decimal(12, 2)
+  currency          String     @default("INR") @db.Char(3)
+  status            DealStatus @default(OPEN)
+  lostReason        String?    @map("lost_reason") @db.Text
+  expectedCloseDate DateTime?  @map("expected_close_date") @db.Date
+  assignedTo        String?    @map("assigned_to") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz
+
+  organization Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  business     Business?     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  contact      Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  company      Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  pipeline     Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Restrict)
+  stage        PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  assignee     User?         @relation("DealAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  activities   Activity[]
+
+  @@index([orgId, pipelineId, stageId])
+  @@index([orgId, businessId])
+  @@map("deals")
+}

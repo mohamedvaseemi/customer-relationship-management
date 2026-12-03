@@ -1,0 +1,139 @@
+// Organization, Subscription, Payment, ApiKey
+
+enum OrgRole {
+    OWNER
+    ADMIN
+    MANAGER
+    SALES_REP
+
+    @@map("org_role")
+}
+
+enum InviteStatus {
+    PENDING
+    ACCEPTED
+    EXPIRED
+    REVOKED
+
+    @@map("invite_status")
+}
+
+model Organization {
+    id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name      String   @db.VarChar(150)
+    slug      String   @unique @db.VarChar(100)
+    plan      String   @default("FREE") @db.VarChar(30)
+    settings  Json     @default("{\"currency\": \"INR\", \"timezone\": \"Asia/Kolkata\"}") @db.JsonB
+    createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+    updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+    members            OrgMember[]
+    invitations        Invitation[]
+    companies          Company[]
+    contacts           Contact[]
+    pipelines          Pipeline[]
+    pipelineStages     PipelineStage[]
+    deals              Deal[]
+    activities         Activity[]
+    notes              Note[]
+    apiKeys            ApiKey[]
+    auditLogs          AuditLog[]
+    tickets            Ticket[]
+    ticketComments     TicketComment[]
+    chatChannels       ChatChannel[]
+    chatChannelMembers ChatChannelMember[]
+    chatMessages       ChatMessage[]
+    businesses Business[]
+
+    @@map("organizations")
+}
+
+model Business {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId         String   @map("org_id") @db.Uuid
+  name          String   @db.VarChar(150)
+  platform      String   @default("primary") @db.VarChar(50)
+  webhookUrl    String?  @map("webhook_url") @db.VarChar(255)
+  apiKey        String?  @unique @map("api_key") @db.VarChar(120)
+  webhookSecret String?  @map("webhook_secret") @db.VarChar(120)
+  isPrimary     Boolean  @default(false) @map("is_primary")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  companies    Company[]
+  contacts     Contact[]
+  pipelines    Pipeline[]
+  deals        Deal[]
+
+  @@index([orgId])
+  @@map("businesses")
+}
+
+model OrgMember {
+    id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    orgId    String   @map("org_id") @db.Uuid
+    userId   String   @map("user_id") @db.Uuid
+    role     OrgRole  @default(SALES_REP)
+    joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz
+
+    organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([orgId, userId])
+    @@index([userId])
+    @@map("org_members")
+}
+
+model Invitation {
+    id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    orgId     String       @map("org_id") @db.Uuid
+    email     String       @db.VarChar(255)
+    role      OrgRole      @default(SALES_REP)
+    token     String       @unique @db.VarChar(255)
+    invitedBy String?      @map("invited_by") @db.Uuid
+    status    InviteStatus @default(PENDING)
+    expiresAt DateTime     @map("expires_at") @db.Timestamptz
+    createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+    organization  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    invitedByUser User?        @relation("InvitedBy", fields: [invitedBy], references: [id], onDelete: SetNull)
+
+    @@index([orgId, email])
+    @@map("invitations")
+}
+
+model ApiKey {
+    id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    orgId      String    @map("org_id") @db.Uuid
+    name       String    @db.VarChar(100)
+    keyPrefix  String?   @map("key_prefix") @db.VarChar(16)
+    keyHash    String    @unique @map("key_hash") @db.Text
+    scopes     String[]  @default(["leads:write"])
+    lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+    createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+    organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+    @@index([orgId])
+    @@map("api_keys")
+}
+
+model Plan {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String   @unique @db.VarChar(30) // "FREE", "PRO", later "MAX"
+  name          String   @db.VarChar(80)
+  description   String   @db.Text
+  priceInr      Int      @default(0) @map("price_inr") // 0, 1499
+  billingCycle  String   @default("MONTHLY") @map("billing_cycle") @db.VarChar(20)
+  maxBusinesses Int      @default(1) @map("max_businesses")
+  apiKeysLimit  Int?     @map("api_keys_limit") // null = unlimited
+  features      String[] @default([])
+  isActive      Boolean  @default(true) @map("is_active")
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([isActive, sortOrder])
+  @@map("plans")
+}

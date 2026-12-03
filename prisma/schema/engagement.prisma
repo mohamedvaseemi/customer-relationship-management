@@ -1,0 +1,59 @@
+// Activity, Call, Campaign, Document
+
+enum ActivityType {
+  CALL
+  EMAIL
+  MEETING
+  TASK
+  WHATSAPP
+
+  @@map("activity_type")
+}
+
+enum EntityType {
+  CONTACT
+  COMPANY
+  DEAL
+  TICKET
+
+  @@map("entity_type")
+}
+
+model Activity {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId       String       @map("org_id") @db.Uuid
+  type        ActivityType
+  subject     String       @db.VarChar(200)
+  description String?      @db.Text
+  contactId   String?      @map("contact_id") @db.Uuid
+  dealId      String?      @map("deal_id") @db.Uuid
+  assignedTo  String?      @map("assigned_to") @db.Uuid
+  dueAt       DateTime?    @map("due_at") @db.Timestamptz
+  completedAt DateTime?    @map("completed_at") @db.Timestamptz
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contact      Contact?     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  deal         Deal?        @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  assignee     User?        @relation("ActivityAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+
+  @@index([orgId, contactId])
+  @@map("activities")
+}
+
+model Note {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId      String     @map("org_id") @db.Uuid
+  entityType EntityType @map("entity_type")
+  entityId   String     @map("entity_id") @db.Uuid
+  body       String     @db.Text
+  createdBy  String?    @map("created_by") @db.Uuid
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  creator      User?        @relation("NoteCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([orgId, entityType, entityId], map: "idx_notes_entity")
+  @@map("notes")
+}

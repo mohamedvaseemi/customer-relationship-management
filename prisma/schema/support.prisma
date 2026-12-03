@@ -1,0 +1,129 @@
+// Ticket, ChatChannel, ChatMessage
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CUSTOMER
+  RESOLVED
+  CLOSED
+
+  @@map("ticket_status")
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+
+  @@map("ticket_priority")
+}
+
+enum ChatChannelType {
+  PUBLIC
+  PRIVATE
+  DIRECT
+  SUPPORT
+
+  @@map("chat_channel_type")
+}
+
+model Ticket {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId        String         @map("org_id") @db.Uuid
+  ticketNumber Int            @default(autoincrement()) @map("ticket_number")
+  subject      String         @db.VarChar(200)
+  description  String?        @db.Text
+  status       TicketStatus   @default(OPEN)
+  priority     TicketPriority @default(MEDIUM)
+  contactId    String?        @map("contact_id") @db.Uuid
+  companyId    String?        @map("company_id") @db.Uuid
+  assignedTo   String?        @map("assigned_to") @db.Uuid
+  createdBy    String?        @map("created_by") @db.Uuid
+  dueAt        DateTime?      @map("due_at") @db.Timestamptz
+  resolvedAt   DateTime?      @map("resolved_at") @db.Timestamptz
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt    DateTime?      @map("deleted_at") @db.Timestamptz
+
+  organization Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contact      Contact?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  company      Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  assignee     User?           @relation("TicketAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  creator      User?           @relation("TicketCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  comments     TicketComment[]
+
+  @@index([orgId, status])
+  @@index([orgId, contactId])
+  @@map("tickets")
+}
+
+model TicketComment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  ticketId   String   @map("ticket_id") @db.Uuid
+  authorId   String?  @map("author_id") @db.Uuid
+  body       String   @db.Text
+  isInternal Boolean  @default(false) @map("is_internal")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  ticket       Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author       User?        @relation("TicketCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, ticketId, createdAt])
+  @@map("ticket_comments")
+}
+
+model ChatChannel {
+  id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId     String          @map("org_id") @db.Uuid
+  name      String          @db.VarChar(100)
+  type      ChatChannelType @default(PUBLIC)
+  createdBy String?         @map("created_by") @db.Uuid
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  creator      User?               @relation("ChatChannelCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  members      ChatChannelMember[]
+  messages     ChatMessage[]
+
+  @@index([orgId])
+  @@map("chat_channels")
+}
+
+model ChatChannelMember {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId      String    @map("org_id") @db.Uuid
+  channelId  String    @map("channel_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  lastReadAt DateTime? @map("last_read_at") @db.Timestamptz
+  joinedAt   DateTime  @default(now()) @map("joined_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  channel      ChatChannel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user         User         @relation("ChatChannelMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, userId])
+  @@index([orgId, userId])
+  @@map("chat_channel_members")
+}
+
+model ChatMessage {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId     String    @map("org_id") @db.Uuid
+  channelId String    @map("channel_id") @db.Uuid
+  senderId  String?   @map("sender_id") @db.Uuid
+  body      String    @db.Text
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  channel      ChatChannel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  sender       User?        @relation("ChatMessageSender", fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, channelId, createdAt(sort: Desc)])
+  @@map("chat_messages")
+}
