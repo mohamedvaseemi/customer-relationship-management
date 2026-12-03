@@ -13,9 +13,9 @@ if (!globalForPrisma.pgPools) {
 }
 
 const REGION_URL_MAP = {
-  ap: process.env.DATABASE_URL_AP || process.env.DATABASE_URL,
-  eu: process.env.DATABASE_URL_EU || process.env.DATABASE_URL,
-  us: process.env.DATABASE_URL_US || process.env.DATABASE_URL,
+  ap: process.env.DATABASE_URL_AP,
+  eu: process.env.DATABASE_URL_EU,
+  us: process.env.DATABASE_URL_US,
 };
 
 export const SUPPORTED_REGIONS = ['ap', 'eu', 'us'];
