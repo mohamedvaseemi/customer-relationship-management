@@ -1,0 +1,20 @@
+# Nexa Signature
+
+> Multi-tenant, multi-region AI-native Customer Relationship Management (CRM) platform built for modern sales, support, and multi-business operations.
+
+## Core Capabilities
+- **Multi-Region Data Residency:** Dynamic database pool routing across isolated Asia-Pacific (AP), Europe (EU), and North America (US) PostgreSQL clusters.
+- **Multi-Business Workspaces:** Operate and switch between multiple distinct businesses under a single login with strict tenant-level isolation.
+- **Nexa AI Copilot:** Conversational AI assistant powered by Groq, OpenAI, Anthropic, Gemini, Perplexity, and local Ollama models with persistent workspace chat history.
+- **Google Workspace Action Blocks:** Execute one-click Gmail messages, Google Docs proposals, Google Sheets exports, and Google Calendar events directly from AI responses.
+- **Full CRM Suite:** Leads, Contacts, Accounts, Deals Pipeline, Activities/Tasks, Support Ticketing, Real-Time Team Chat, Audit Logs, and Programmatic REST API Keys.
+- **Security & Billing:** Custom stateless JWT authentication, Google OAuth 2.0, OTP verification, Role-Based Access Control (RBAC), and PayU India payment processing.
+
+## Pricing
+- **Free Plan (₹0):** 1 Connected Business, Unlimited API Keys, Leads, Contacts, Deals & Tasks.
+- **Pro Plan (₹1,499):** Up to 3 Connected Businesses, Unlimited API Keys, Nexa AI Chat & Google Workspace Actions.
+
+## Key Links
+- Application: https://nexa-signature.vercel.app
+- Sign Up: https://nexa-signature.vercel.app/register
+- Sign In: https://nexa-signature.vercel.app/login
