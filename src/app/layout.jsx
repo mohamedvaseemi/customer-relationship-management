@@ -16,6 +16,7 @@ const SITE_URL = (
 
 export const metadata = {
   metadataBase: new URL(SITE_URL),
+  verification: { google: 'bIDVQbh4LIutujB4xgfkkuc5j6nCSFrgisTkDb-wSFY' },
   title: {
     default: 'Nexa Signature — Multi-Tenant AI CRM & Multi-Region Workspace',
     template: '%s | Nexa Signature CRM',
