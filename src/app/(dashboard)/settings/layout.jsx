@@ -23,7 +23,7 @@ const SETTINGS_NAV = [
   { href: '/settings/api-keys', label: 'API Keys', icon: Key },
   { href: '/settings/connection', label: 'Connection', icon: Link2 },
   { href: '/settings/appearance', label: 'Appearance', icon: Palette },
-  // { href: '/settings/billing', label: 'Billing & Plan', icon: CreditCard },
+  { href: '/settings/billing', label: 'Billing & Plan', icon: CreditCard },
   { href: '/settings/recycle-bin', label: 'Recycle Bin', icon: Trash2 },
 ];
 

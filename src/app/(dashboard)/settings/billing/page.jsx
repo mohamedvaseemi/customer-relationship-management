@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CreditCard, Loader2, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, CreditCard, Loader2, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '@/lib/apiClient';
 
@@ -32,6 +32,11 @@ export default function BillingSettingsPage() {
   const paymentStatus = searchParams.get('payment');
   const paymentTxnId = searchParams.get('txnid');
 
+  const { data: plansRes } = useQuery({
+    queryKey: ['workspace', 'plans'],
+    queryFn: () => apiClient.get('/api/v1/plans'),
+  });
+
   const { data: historyRes, isLoading } = useQuery({
     queryKey: ['payments', 'history'],
     queryFn: () => apiClient.get('/api/v1/payments/payu/history'),
@@ -41,6 +46,7 @@ export default function BillingSettingsPage() {
     if (paymentStatus === 'success') {
       toast.success('Payment verified! Your workspace plan is now upgraded.');
       queryClient.invalidateQueries({ queryKey: ['payments', 'history'] });
+      queryClient.invalidateQueries({ queryKey: ['workspace', 'plans'] });
       queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     } else if (paymentStatus === 'failed') {
       toast.error('Payment failed or was cancelled.');
@@ -61,17 +67,26 @@ export default function BillingSettingsPage() {
     }
   }
 
+  const currentPlanCode = String(plansRes?.data?.currentPlanCode || 'FREE').toUpperCase();
+  const isPro = currentPlanCode === 'PRO';
   const transactions = historyRes?.data?.transactions || [];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-          Billing &amp; Subscription
-        </h2>
-        <p className="text-xs text-zinc-500">
-          Upgrade your workspace securely via PayU India (UPI, Cards, NetBanking).
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            Billing &amp; Subscription
+          </h2>
+          <p className="text-xs text-zinc-500">
+            Upgrade your workspace securely via PayU India (UPI, Cards, NetBanking).
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-soft-fg">
+          <Sparkles className="h-3.5 w-3.5" />
+          Current Plan: {currentPlanCode}
+        </span>
       </div>
 
       {paymentStatus === 'success' && (
@@ -94,17 +109,41 @@ export default function BillingSettingsPage() {
         </div>
       )}
 
-      {/* Plan Card */}
+      {/* Plan Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-          <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Free</p>
-          <p className="mt-2 text-2xl font-bold tabular-nums">₹0</p>
-          <p className="mt-1 text-xs text-zinc-500">1 Business · Core CRM modules</p>
+        <div className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+          <div>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Free</p>
+              {!isPro && (
+                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                  Active
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-2xl font-bold tabular-nums">₹0</p>
+            <p className="mt-1 text-xs text-zinc-500">1 Business · Core CRM modules</p>
+          </div>
+
+          <button
+            type="button"
+            disabled
+            className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-xl border border-zinc-200 text-xs font-medium text-zinc-400 dark:border-zinc-800"
+          >
+            {!isPro ? 'Current Plan' : 'Included'}
+          </button>
         </div>
 
         <div className="flex flex-col justify-between rounded-2xl border-2 border-brand bg-white p-5 dark:bg-zinc-950">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-brand">Pro Plan</p>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-brand">Pro Plan</p>
+              {isPro && (
+                <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  Active
+                </span>
+              )}
+            </div>
             <p className="mt-2 text-2xl font-bold tabular-nums">₹1,499</p>
             <p className="mt-1 text-xs text-zinc-500">
               Up to 3 Businesses · AI Copilot · Priority support
@@ -113,7 +152,7 @@ export default function BillingSettingsPage() {
 
           <button
             type="button"
-            disabled={upgradingSlug === 'pro'}
+            disabled={isPro || upgradingSlug === 'pro'}
             onClick={() => handleUpgrade('pro')}
             className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand text-xs font-semibold text-brand-fg transition hover:bg-brand-hover disabled:opacity-60"
           >
@@ -122,7 +161,7 @@ export default function BillingSettingsPage() {
             ) : (
               <CreditCard className="h-4 w-4" />
             )}
-            Pay ₹1,499 with PayU
+            {isPro ? 'Pro Plan Active' : 'Pay ₹1,499 with PayU'}
           </button>
         </div>
       </div>

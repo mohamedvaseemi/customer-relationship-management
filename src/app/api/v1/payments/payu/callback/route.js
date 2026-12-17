@@ -1,13 +1,39 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/db/prisma';
+import { prisma, getPrismaClient } from '@/db/prisma';
 import {
   verifyPayUResponseHash,
   verifyPayUTransactionS2S,
 } from '@/server/services/payment.service';
 import { sendPaymentReceiptEmail } from '@/server/mail/mailer';
 
+async function resolveTransactionAndDb(txnid, udf3Region) {
+  const candidateRegions = [
+    udf3Region,
+    'ap',
+    'eu',
+    'us',
+  ]
+    .filter(Boolean)
+    .map((r) => String(r).toLowerCase());
+
+  const uniqueRegions = [...new Set(candidateRegions)];
+
+  for (const reg of uniqueRegions) {
+    try {
+      const client = getPrismaClient(reg);
+      const txn = await client.paymentTransaction.findUnique({ where: { txnid } });
+      if (txn) return { db: client, txn };
+    } catch {
+      // Try next region
+    }
+  }
+
+  const fallbackTxn = await prisma.paymentTransaction.findUnique({ where: { txnid } });
+  return { db: prisma, txn: fallbackTxn };
+}
+
 export async function POST(request) {
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://nexa-signature.vercel.app').replace(/\/+$/, '');
 
   try {
     const formData = await request.formData();
@@ -18,18 +44,16 @@ export async function POST(request) {
       return NextResponse.redirect(`${appUrl}/settings/billing?payment=invalid`, 303);
     }
 
-    const txn = await prisma.paymentTransaction.findUnique({ where: { txnid } });
+    const { db, txn } = await resolveTransactionAndDb(txnid, payload.udf3);
     if (!txn) {
       return NextResponse.redirect(`${appUrl}/settings/billing?payment=not_found`, 303);
     }
 
-    // Idempotency: if already finalized as SUCCESS, redirect immediately
     if (txn.status === 'SUCCESS') {
       return NextResponse.redirect(`${appUrl}/settings/billing?payment=success&txnid=${txnid}`, 303);
     }
 
     const hashValid = verifyPayUResponseHash(payload);
-    // Always reconcile with PayU server-to-server verify_payment API
     const s2s = await verifyPayUTransactionS2S(txnid);
 
     const expectedAmount = Number(txn.amount);
@@ -39,7 +63,7 @@ export async function POST(request) {
 
     if (!isSuccess) {
       const nextStatus = !hashValid && payload.status === 'success' ? 'TAMPERED' : 'FAILED';
-      await prisma.paymentTransaction.update({
+      await db.paymentTransaction.update({
         where: { txnid },
         data: {
           status: nextStatus,
@@ -56,9 +80,8 @@ export async function POST(request) {
       );
     }
 
-    // Mark transaction SUCCESS and upgrade organization plan atomically
-    await prisma.$transaction([
-      prisma.paymentTransaction.update({
+    await db.$transaction([
+      db.paymentTransaction.update({
         where: { txnid },
         data: {
           status: 'SUCCESS',
@@ -69,8 +92,7 @@ export async function POST(request) {
           rawResponse: payload,
         },
       }),
-      // Verify the plan column name in prisma/schema/tenants.prisma (e.g. plan / planSlug / subscriptionTier)
-      prisma.organization.update({
+      db.organization.update({
         where: { id: txn.orgId },
         data: {
           plan: txn.planSlug.toUpperCase(),
@@ -78,16 +100,15 @@ export async function POST(request) {
       }),
     ]);
 
-    // Send receipt email (non-blocking if SMTP has a transient glitch)
     try {
-      const user = await prisma.user.findUnique({
+      const user = await db.user.findUnique({
         where: { id: txn.userId },
-        select: { email: true, name: true },
+        select: { email: true, fullName: true, name: true },
       });
       if (user?.email) {
         await sendPaymentReceiptEmail({
           to: user.email,
-          name: user.name,
+          name: user.name || user.fullName || 'Customer',
           planName: txn.planName,
           amount: txn.amount,
           txnid: txn.txnid,

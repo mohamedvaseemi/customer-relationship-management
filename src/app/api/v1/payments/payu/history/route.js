@@ -2,13 +2,16 @@ import { withAuth } from '@/server/http/withAuth';
 import { ok } from '@/server/http/apiResponse';
 import { prisma } from '@/db/prisma';
 
-export const GET = withAuth(async (_request, { orgId }) => {
-  if (!prisma.paymentTransaction?.findMany) {
+export const GET = withAuth(async (_request, ctx) => {
+  const db = ctx?.db || prisma;
+  const orgId = ctx?.orgId;
+
+  if (!db.paymentTransaction?.findMany) {
     return ok({ transactions: [] });
   }
 
   try {
-    const transactions = await prisma.paymentTransaction.findMany({
+    const transactions = await db.paymentTransaction.findMany({
       where: { orgId },
       orderBy: { createdAt: 'desc' },
       take: 20,
@@ -28,7 +31,6 @@ export const GET = withAuth(async (_request, { orgId }) => {
 
     return ok({ transactions });
   } catch (err) {
-    // P2021 = table does not exist yet in DB
     if (err?.code === 'P2021') {
       return ok({ transactions: [] });
     }

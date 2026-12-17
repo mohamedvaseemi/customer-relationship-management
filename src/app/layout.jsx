@@ -11,8 +11,41 @@ const inter = Inter({
 });
 
 export const metadata = {
-  title: 'Nexa',
-  description: 'Modern multi-tenant CRM workspace',
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL
+  ),
+  title: 'Nexa Signature — Next-Gen Multi-Tenant AI CRM',
+  description:
+    'Enterprise-grade multi-region CRM workspace powered by Aiven PostgreSQL, custom JWT, and real-time AI copilot.',
+  openGraph: {
+    title: 'Nexa Signature — Next-Gen Multi-Tenant AI CRM',
+    description:
+      'Enterprise-grade CRM workspace with isolated regional PostgreSQL clusters and automated AI telemetry.',
+    url: 'https://nexa-signature.vercel.app',
+    siteName: 'Nexa Signature CRM',
+    images: [
+      {
+        url: '/banner.png',
+        width: 1200,
+        height: 630,
+        alt: 'Nexa Signature CRM Workspace Preview',
+      },
+    ],
+    locale: 'en_US',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Nexa Signature — Next-Gen Multi-Tenant AI CRM',
+    description:
+      'Enterprise-grade CRM workspace with isolated regional PostgreSQL clusters and automated AI telemetry.',
+    images: ['/banner.png'],
+  },
+  icons: {
+    icon: '/icon.png',
+    shortcut: '/icon.png',
+    apple: '/icon.png',
+  },
 };
 
 export default function RootLayout({ children }) {

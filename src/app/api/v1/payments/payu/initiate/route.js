@@ -16,13 +16,14 @@ const initiateSchema = z.object({
   phone: z.string().trim().regex(/^[0-9+\-\s]{8,15}$/).optional(),
 });
 
-// Plan catalog-la new app name add pannunga
 const PLAN_CATALOG = {
-  pro: { id: 'pro', name: 'Kibon CRM Pro Plan', priceInr: 1499 },
-  starter: { id: 'starter', name: 'Kibon CRM Starter Plan', priceInr: 499 },
+  pro: { id: 'pro', name: 'Nexa Signature Pro Plan', priceInr: 1499 },
+  starter: { id: 'starter', name: 'Nexa Signature Starter Plan', priceInr: 499 },
 };
 
 export const POST = withAuth(async (request, ctx) => {
+  const db = ctx?.db || prisma;
+  const region = ctx?.region || 'ap';
   const userId = ctx?.user?.id || ctx?.userId || ctx?.session?.userId;
   const orgId = ctx?.orgId || ctx?.user?.orgId || ctx?.session?.orgId;
 
@@ -32,7 +33,7 @@ export const POST = withAuth(async (request, ctx) => {
 
   let currentUser = ctx?.user || null;
   if (!currentUser?.email || !currentUser?.name) {
-    const dbUser = await prisma.user.findUnique({
+    const dbUser = await db.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, fullName: true },
     });
@@ -47,13 +48,13 @@ export const POST = withAuth(async (request, ctx) => {
   const normalizedKey = planSlug.toLowerCase();
 
   let dbPlan = null;
-  if (prisma.plan?.findFirst) {
+  if (db.plan?.findFirst) {
     if (UUID_REGEX.test(planSlug)) {
-      dbPlan = await prisma.plan.findFirst({
+      dbPlan = await db.plan.findFirst({
         where: { id: planSlug },
       });
     } else {
-      dbPlan = await prisma.plan.findFirst({
+      dbPlan = await db.plan.findFirst({
         where: { name: { equals: planSlug, mode: 'insensitive' } },
       });
     }
@@ -69,7 +70,7 @@ export const POST = withAuth(async (request, ctx) => {
     throw new AppError('Invalid or free plan selected for payment', 400);
   }
 
-  if (!prisma.paymentTransaction?.create) {
+  if (!db.paymentTransaction?.create) {
     throw new AppError(
       'PaymentTransaction model not generated yet. Run Prisma migration/client generation.',
       500
@@ -77,10 +78,10 @@ export const POST = withAuth(async (request, ctx) => {
   }
 
   const txnid = generatePayUTxnId();
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://nexa-signature.vercel.app').replace(/\/+$/, '');
   const callbackUrl = `${appUrl}/api/v1/payments/payu/callback`;
 
-  await prisma.paymentTransaction.create({
+  await db.paymentTransaction.create({
     data: {
       txnid,
       orgId,
@@ -95,20 +96,20 @@ export const POST = withAuth(async (request, ctx) => {
   });
 
   const checkout = buildPayUCheckoutPayload({
-  txnid,
-  amount: resolvedAmount,
-  // PayU checkout summary-la exact-ah idhu thaan kaattum:
-  productinfo: `Kibon CRM - ${resolvedName}`,
-  firstname: (currentUser.name || 'Customer')
-    .split(' ')[0]
-    .replace(/[^a-zA-Z0-9 ]/g, ''),
-  email: currentUser.email,
-  phone: phone || '9999999999',
-  udf1: orgId,
-  udf2: dbPlan?.id || normalizedKey,
-  surl: callbackUrl,
-  furl: callbackUrl,
-});
+    txnid,
+    amount: resolvedAmount,
+    productinfo: `Nexa Signature - ${resolvedName}`,
+    firstname: (currentUser.name || 'Customer')
+      .split(' ')[0]
+      .replace(/[^a-zA-Z0-9 ]/g, ''),
+    email: currentUser.email,
+    phone: phone || '9999999999',
+    udf1: orgId,
+    udf2: dbPlan?.id || normalizedKey,
+    udf3: region,
+    surl: callbackUrl,
+    furl: callbackUrl,
+  });
 
   return ok({ txnid, ...checkout });
 });

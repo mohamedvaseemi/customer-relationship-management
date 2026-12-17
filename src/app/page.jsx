@@ -311,44 +311,63 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Free</p>
-              <p className="mt-2 text-3xl font-bold tabular-nums">₹0</p>
-              <p className="mt-1 text-xs text-zinc-500">
-                Ideal for getting started with core CRM workflows.
-              </p>
-              <ul className="mt-5 space-y-2 text-xs text-zinc-700 dark:text-zinc-300">
-                {[
-                  '1 Connected Business',
-                  'Unlimited API Keys',
-                  'Leads, Contacts, Deals & Tasks',
-                ].map((item) => (
-                  <li key={item} className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-brand" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
+            <div className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Free</p>
+                <p className="mt-2 text-3xl font-bold tabular-nums">₹0</p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Ideal for getting started with core CRM workflows.
+                </p>
+                <ul className="mt-5 space-y-2 text-xs text-zinc-700 dark:text-zinc-300">
+                  {[
+                    '1 Connected Business',
+                    'Unlimited API Keys',
+                    'Leads, Contacts, Deals & Tasks',
+                  ].map((item) => (
+                    <li key={item} className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-brand" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <Link
+                href="/register"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                Start Free
+              </Link>
             </div>
 
-            <div className="rounded-2xl border-2 border-brand bg-white p-6 dark:bg-zinc-900">
-              <p className="text-xs font-bold uppercase tracking-wider text-brand">Pro</p>
-              <p className="mt-2 text-3xl font-bold tabular-nums">₹1,499</p>
-              <p className="mt-1 text-xs text-zinc-500">
-                Built for multi-business teams using AI &amp; Google Workspace.
-              </p>
-              <ul className="mt-5 space-y-2 text-xs text-zinc-700 dark:text-zinc-300">
-                {[
-                  'Up to 3 Connected Businesses',
-                  'Unlimited API Keys',
-                  'Nexa AI Chat & Google Workspace Actions',
-                ].map((item) => (
-                  <li key={item} className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-brand" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
+            <div className="flex flex-col justify-between rounded-2xl border-2 border-brand bg-white p-6 dark:bg-zinc-900">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-brand">Pro</p>
+                <p className="mt-2 text-3xl font-bold tabular-nums">₹1,499</p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Built for multi-business teams using AI &amp; Google Workspace.
+                </p>
+                <ul className="mt-5 space-y-2 text-xs text-zinc-700 dark:text-zinc-300">
+                  {[
+                    'Up to 3 Connected Businesses',
+                    'Unlimited API Keys',
+                    'Nexa AI Chat & Google Workspace Actions',
+                  ].map((item) => (
+                    <li key={item} className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-brand" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <Link
+                href="/settings/billing"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-xs font-semibold text-brand-fg transition hover:bg-brand-hover"
+              >
+                Upgrade to Pro
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </div>
         </div>
